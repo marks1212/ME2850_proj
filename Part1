@@ -11,36 +11,39 @@ torque_Nm = [0.0000, 0.1642, 0.3153, 0.5385, 0.6410, 0.8870, 1.1042, 1.2442, ...
     1.5476, 1.7336, 2.0703, 2.2236, 2.5978, 2.8575, 3.2568, 3.6809, ...
     4.1805, 4.6433, 5.3083, 6.0008, 6.5941, 7.1669];
 
-u = theta_rad(:) ./ 0.12; % maps the theta values and turns into column vector
+u = theta_rad(:) ./ 0.12; % maps the theta values and turns into col vect.
 
 % Slope is concave up throughout the entire data set,
 % The torque is increasing exponentionaly as theta increases
 
 plot(u, torque_Nm, '-o') % the plot
+xlabel('Twist (radians / 0.12)')
+ylabel('Torque (N*m)')
+title('Torque vs. Twist Angle 1')
 grid on
 
 %% Step 2
 
-A = [u, u.^3, u.^5] % makes the matrix
+A = [u, u.^3, u.^5]; % makes the matrix
 
 torque_column = torque_Nm(:); % turns the torque into a column vector
 
 coefficients = A \ torque_column; % finds the coefficients
 
-a1 = coefficients(1)
-a3 = coefficients(2)
-a5 = coefficients(3) % extracts the coefficients from the matrix
+a1 = coefficients(1);
+a3 = coefficients(2);
+a5 = coefficients(3); % extracts the coefficients from the matrix
 
 torque_predicted = A * coefficients; 
 % finds the expected torque for each theta value using the coefficients
 
 %% Step 3
 
-p0 = [2.0, 0.6, 2.5]; % the initial guess for A B and D
+p0 = [3.0, 0.3, 3.5]; % the initial guess for A B and D
 
 model = @(p) p(1)*u + p(2)*sinh(p(3)*u); % model function
 
-obj = @(q) sum((T_meas - model(exp(q))).^2); % finds the sum of squared errors (SSE)
+obj = @(q) sum((torque_column - model(exp(q))).^2); % finds the sum of squared errors (SSE)
 
 [q_fit, SSE] = fminsearch(obj, log(p0)); % finds the q value that gives us the lowest SSE
 
@@ -49,3 +52,56 @@ p_fit = exp(q_fit); % gets the A B and D values
 A_fit = p_fit(1)
 B_fit = p_fit(2)
 D_fit = p_fit(3) % extracts the values in a similar manner
+
+SSE % displays SSE
+
+% Step 4 is what's above, only inital p0 matrix changed
+
+%% Step 5
+
+torque_poly = A * coefficients; % torque using step 2's method
+
+torque_sinh = model(p_fit); % torque using step 3's method
+
+residual_poly = torque_column - torque_poly;
+
+residual_sinh = torque_column - torque_sinh; % the residuals
+
+RMSE_poly = sqrt(mean(residual_poly.^2)) % Step 2 RMSE
+R2_poly = 1 - sum(residual_poly.^2) / ...
+    sum((torque_column - mean(torque_column)).^2) % Step 2 R^2
+
+RMSE_sinh = sqrt(mean(residual_sinh.^2)) % Step 3 RMSE
+R2_sinh = 1 - sum(residual_sinh.^2) / ...
+    sum((torque_column - mean(torque_column)).^2) % Step 3 R^2
+
+
+
+plot(theta_rad, torque_Nm, 'ko')
+hold on
+plot(theta_rad, torque_poly, 'b-')
+plot(theta_rad, torque_sinh, 'r-')
+
+xlabel('Twist Angle (radians / 0.12)')
+ylabel('Torque (N*m)')
+title('Torque vs. Twist Angle 2')
+legend('Measured Data', 'Polynomial Fit', 'Progressive-Stiffening Fit')
+grid on % graph #1
+hold off
+
+
+
+
+plot(theta_rad, residual_poly, 'bo-')
+hold on
+
+plot(theta_rad, residual_sinh, 'ro-')
+
+yline(0, 'k--')
+
+xlabel('Twist Angle (radians/0.12)')
+ylabel('Residual (N*m)')
+title('Residuals vs. Twist Angle 3')
+legend('Polynomial Residuals', 'Progressive-Stiffening Residuals')
+grid on
+hold off %graph #2
