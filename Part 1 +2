@@ -1,0 +1,158 @@
+clc
+clear
+
+
+%% Step 1
+
+theta_rad = [0.000, 0.005, 0.011, 0.017, 0.021, 0.028, 0.034, 0.039, ... 
+    0.046, 0.051, 0.058, 0.062, 0.069, 0.074, 0.080, 0.086, 0.093, ...
+    0.098, 0.105, 0.111, 0.116, 0.120];
+
+torque_Nm = [0.0000, 0.1642, 0.3153, 0.5385, 0.6410, 0.8870, 1.1042, 1.2442, ...
+    1.5476, 1.7336, 2.0703, 2.2236, 2.5978, 2.8575, 3.2568, 3.6809, ...
+    4.1805, 4.6433, 5.3083, 6.0008, 6.5941, 7.1669];
+
+u = theta_rad(:) ./ 0.12; % maps the theta values and turns into col vect.
+
+% Slope is concave up throughout the entire data set,
+% The torque is increasing exponentionaly as theta increases
+figure
+plot(u, torque_Nm, '-o') % the plot
+xlabel('Twist (radians / 0.12)')
+ylabel('Torque (N*m)')
+title('Torque vs. Twist Angle 1')
+grid on
+
+%% Step 2
+
+A = [u, u.^3, u.^5]; % makes the matrix
+
+torque_column = torque_Nm(:); % turns the torque into a column vector
+
+coefficients = A \ torque_column; % finds the coefficients
+
+a1 = coefficients(1);
+a3 = coefficients(2);
+a5 = coefficients(3); % extracts the coefficients from the matrix
+
+torque_predicted = A * coefficients; 
+% finds the expected torque for each theta value using the coefficients
+
+%% Step 3
+
+p0 = [3.0, 0.3, 3.5]; % the initial guess for A B and D
+
+model = @(p) p(1)*u + p(2)*sinh(p(3)*u); % model function
+
+obj = @(q) sum((torque_column - model(exp(q))).^2); % finds the sum of squared errors (SSE)
+
+[q_fit, SSE] = fminsearch(obj, log(p0)); % finds the q value that gives us the lowest SSE
+
+p_fit = exp(q_fit); % gets the A B and D values
+
+A_fit = p_fit(1)
+B_fit = p_fit(2)
+D_fit = p_fit(3) % extracts the values in a similar manner
+
+SSE % displays SSE
+
+% Step 4 is what's above, only inital p0 matrix changed
+starts = [2.0 0.6 2.5; 3.0 0.3 3.5];
+opts = optimset('TolX',1e-10,'TolFun',1e-12,'MaxIter',5000,'MaxFunEvals',5000);
+for i = 1:2
+    [q_fit, SSE_i, flag] = fminsearch(obj, log(starts(i,:)), opts);
+    p_all(i,:) = exp(q_fit);  SSE_all(i) = SSE_i;  flag_all(i) = flag;
+end
+
+%% Step 5
+
+torque_poly = A * coefficients; % torque using step 2's method
+
+torque_sinh = model(p_fit); % torque using step 3's method
+
+residual_poly = torque_column - torque_poly;
+
+residual_sinh = torque_column - torque_sinh; % the residuals
+
+RMSE_poly = sqrt(mean(residual_poly.^2)) % Step 2 RMSE
+R2_poly = 1 - sum(residual_poly.^2) / ...
+    sum((torque_column - mean(torque_column)).^2) % Step 2 R^2
+
+RMSE_sinh = sqrt(mean(residual_sinh.^2)) % Step 3 RMSE
+R2_sinh = 1 - sum(residual_sinh.^2) / ...
+    sum((torque_column - mean(torque_column)).^2) % Step 3 R^2
+
+
+
+plot(theta_rad, torque_Nm, 'ko')
+hold on
+plot(theta_rad, torque_poly, 'b-')
+plot(theta_rad, torque_sinh, 'r-')
+
+xlabel('Twist Angle (radians / 0.12)')
+ylabel('Torque (N*m)')
+title('Torque vs. Twist Angle 2')
+legend('Measured Data', 'Polynomial Fit', 'Progressive-Stiffening Fit')
+grid on % graph #1
+hold off
+
+
+
+figure
+plot(theta_rad, residual_poly, 'bo-')
+hold on
+
+plot(theta_rad, residual_sinh, 'ro-')
+
+yline(0, 'k--')
+
+xlabel('Twist Angle (radians/0.12)')
+ylabel('Residual (N*m)')
+title('Residuals vs. Twist Angle 3')
+legend('Polynomial Residuals', 'Progressive-Stiffening Residuals')
+grid on
+hold off %graph #2
+
+fprintf('Poly: RMSE = %.5f N*m, R2 = %.6f, 1-R2 = %.2e\n', RMSE_poly, R2_poly, 1-R2_poly);
+fprintf('Sinh: RMSE = %.5f N*m, R2 = %.6f, 1-R2 = %.2e\n', RMSE_sinh, R2_sinh, 1-R2_sinh);
+
+%% part 2
+
+theta_ref = 0.12;
+
+% sinh model
+Tfun  = @(th) A_fit*(th/theta_ref) + B_fit*sinh(D_fit*(th/theta_ref));
+dTfun = @(th) (A_fit + B_fit*D_fit*cosh(D_fit*(th/theta_ref))) / theta_ref;
+
+%Interior (central): f′i ≈ (f{i+1} − f_{i−1}) / (2h)
+%Left end (one-sided, second order): f′_1 ≈ (−3f_1 + 4f_2 − f_3) / (2h)
+%Right end: f′N ≈ (3f_N − 4f{N−1} + f_{N−2}) / (2h)
+
+
+
+% resolution steps
+N_vals = [10 20 40 80 160];
+
+h_vals = zeros(size(N_vals));
+Err_max = h_vals;
+Loc_val = h_vals;
+for i = 1:numel(N_vals)
+    N = N_vals(i);
+    h = theta_ref/(N-1);
+    th = linspace(0, theta_ref, N).';
+    
+    k_calc = Diff(Tfun(th),h);
+    k_exact = dTfun(th);
+    err = abs(k_calc - k_exact);
+
+    [Err_max(i), idx] = max(err);   % idx is the node position; i stays the grid number
+    Loc_val(i) = th(idx);     % twist at that node
+    h_vals(i) = h;
+end
+size(N_vals), size(h_vals), size(Err_max), size(Loc_val)
+p = polyfit(log(h_vals), log(Err_max), 1);
+
+order  = p(1)
+
+outcomes = table(N_vals.', h_vals.', Err_max.', Loc_val.', ...
+    'VariableNames', {'N','h_rad','MaxAbsErr_Nm_per_rad','Location_rad'})
