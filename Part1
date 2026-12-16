@@ -16,10 +16,11 @@ u = theta_rad(:) ./ 0.12; % maps the theta values and turns into col vect.
 % Slope is concave up throughout the entire data set,
 % The torque is increasing exponentionaly as theta increases
 
+figure;
 plot(u, torque_Nm, '-o') % the plot
 xlabel('Twist (radians / 0.12)')
 ylabel('Torque (N*m)')
-title('Torque vs. Twist Angle 1')
+title('Torque vs. Twist Angle 1 (Step 1)')
 grid on
 
 %% Step 2
@@ -76,32 +77,32 @@ R2_sinh = 1 - sum(residual_sinh.^2) / ...
     sum((torque_column - mean(torque_column)).^2) % Step 3 R^2
 
 
-
-plot(theta_rad, torque_Nm, 'ko')
+figure;
+plot(u, torque_Nm, 'ko')
 hold on
-plot(theta_rad, torque_poly, 'b-')
-plot(theta_rad, torque_sinh, 'r-')
+plot(u, torque_poly, 'b-')
+plot(u, torque_sinh, 'r-')
 
 xlabel('Twist Angle (radians / 0.12)')
 ylabel('Torque (N*m)')
-title('Torque vs. Twist Angle 2')
+title('Torque vs. Twist Angle (Step 5)')
 legend('Measured Data', 'Polynomial Fit', 'Progressive-Stiffening Fit')
 grid on % graph #1
 hold off
 
 
 
-
-plot(theta_rad, residual_poly, 'bo-')
+figure;
+plot(u, residual_poly, 'bo-')
 hold on
 
-plot(theta_rad, residual_sinh, 'ro-')
+plot(u, residual_sinh, 'ro-')
 
 yline(0, 'k--')
 
-xlabel('Twist Angle (radians/0.12)')
+xlabel('Twist Angle (radians/.12)')
 ylabel('Residual (N*m)')
-title('Residuals vs. Twist Angle 3')
+title('Residuals vs. Twist Angle (Step 5)')
 legend('Polynomial Residuals', 'Progressive-Stiffening Residuals')
 grid on
 hold off %graph #2
